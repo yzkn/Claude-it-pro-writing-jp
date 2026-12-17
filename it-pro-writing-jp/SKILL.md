@@ -1,5 +1,5 @@
 ---
-name: jp-pro-writing
+name: it-pro-writing-jp
 description: 日本語の IT 技術文書を作成、推敲、査読するスキル。対象は、README、手順書、設計書、仕様書、API リファレンス、技術記事、障害報告、UI 文言、エラーメッセージ。Microsoft の日本語スタイルガイドを基準に、用語、表記、文の組み立てを整える。「日本語を推敲して」「技術文書をレビューして」「エラーメッセージを考えて」「表記を統一して」などの依頼で使う。コードだけの変更や、短い会話の返答では使わない。
 ---
 
@@ -76,7 +76,7 @@ Microsoft の日本語スタイルガイドを基準に、正確で読みやす�
 | `references/ux-writing-guidelines.md` | UI 文言か操作手順を書くとき |
 | `references/extended-standards.md` | クラウド、API、アクセシビリティ、契約書を扱うとき |
 
-編集するプロジェクトに `.jp-pro-writing/glossary.md` がある場合は、共通の辞書より優先する。
+編集するプロジェクトに `.it-pro-writing-jp/glossary.md` がある場合は、共通の辞書より優先する。
 
 ## 5. 特に間違えやすい規則
 
@@ -128,4 +128,4 @@ python <スキルのフォルダー>/scripts/jp_diff.py 原文.md 修正後.md
 python <スキルのフォルダー>/scripts/extract_glossary.py ja.json
 ```
 
-出力は頻度順の候補にすぎない。表記の揺れを確認し、採用する語を依頼者に確かめてから、プロジェクトの `.jp-pro-writing/glossary.md` に保存する。スキルの共通辞書には追加しない。
+出力は頻度順の候補にすぎない。表記の揺れを確認し、採用する語を依頼者に確かめてから、プロジェクトの `.it-pro-writing-jp/glossary.md` に保存する。スキルの共通辞書には追加しない。

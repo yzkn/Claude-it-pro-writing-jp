@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-SCRIPTS = ROOT / "jp-pro-writing" / "scripts"
+SCRIPTS = ROOT / "it-pro-writing-jp" / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 import extract_glossary as eg  # noqa: E402
 import jp_diff  # noqa: E402
@@ -99,8 +99,8 @@ class Hook(unittest.TestCase):
         self.assertEqual(self.run_hook("a.md", text, new_string="情報漏洩。")[0], 2)
 
     def test_許可リスト(self):
-        (self.dir / ".jp-pro-writing").mkdir()
-        (self.dir / ".jp-pro-writing" / "allow.txt").write_text("# 固有名詞\n漏洩対策センター\n", encoding="utf-8")
+        (self.dir / ".it-pro-writing-jp").mkdir()
+        (self.dir / ".it-pro-writing-jp" / "allow.txt").write_text("# 固有名詞\n漏洩対策センター\n", encoding="utf-8")
         self.assertEqual(self.run_hook("a.md", "漏洩対策センターです。")[0], 0)
 
     def test_textlintは終了コードで判定する(self):
@@ -224,15 +224,15 @@ class Diff(unittest.TestCase):
 
 class Bundle(unittest.TestCase):
     def test_スキルの文書にERRORが無い(self):
-        for p in [ROOT / "README.md", *sorted((ROOT / "jp-pro-writing").rglob("*.md"))]:
+        for p in [ROOT / "README.md", *sorted((ROOT / "it-pro-writing-jp").rglob("*.md"))]:
             items = jp_lint.lint(p.read_text(encoding="utf-8"), ".md")
             self.assertEqual([jp_lint.show(i) for i in items if i[2] == "E"], [], p.name)
 
     def test_SKILLが参照するファイルがある(self):
         import re
-        text = (ROOT / "jp-pro-writing" / "SKILL.md").read_text(encoding="utf-8")
+        text = (ROOT / "it-pro-writing-jp" / "SKILL.md").read_text(encoding="utf-8")
         for ref in set(re.findall(r"(?:references|scripts)/[\w.-]+", text)):
-            self.assertTrue((ROOT / "jp-pro-writing" / ref).is_file(), ref)
+            self.assertTrue((ROOT / "it-pro-writing-jp" / ref).is_file(), ref)
 
 
 if __name__ == "__main__":

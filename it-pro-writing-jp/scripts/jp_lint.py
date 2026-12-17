@@ -10,7 +10,7 @@ ERROR は文脈によらず直す表記、WARN は文脈を見て判断する候
 コード、URL、引用 (行頭の >)、フロントマターは検査しない。
 検査から外す方法:
   文書内     <!-- jp-lint-disable --> から <!-- jp-lint-enable --> まで
-  プロジェクト  .jp-pro-writing/allow.txt に、直さない語を 1 行に 1 つ書く
+  プロジェクト  .it-pro-writing-jp/allow.txt に、直さない語を 1 行に 1 つ書く
 """
 import argparse
 import json
@@ -108,7 +108,7 @@ def find_up(start, name):
 
 
 def load_allow(path):
-    f = find_up(path.resolve().parent, ".jp-pro-writing/allow.txt")
+    f = find_up(path.resolve().parent, ".it-pro-writing-jp/allow.txt")
     if not f:
         return []
     words = (line.strip() for line in f.read_text(encoding="utf-8-sig").splitlines())

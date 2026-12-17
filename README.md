@@ -1,4 +1,4 @@
-# jp-pro-writing
+# it-pro-writing-jp
 
 日本語の IT 技術文書を作成、推敲、査読する Claude Code 用のスキルです。[Microsoft の日本語スタイルガイド](https://aka.ms/japanese-styleguide)を基準に、用語、表記、文の組み立てを整えます。
 
@@ -16,7 +16,7 @@
 ```text
 ├── CLAUDE.md.snippet              # ~/.claude/CLAUDE.md に追記する内容 (任意)
 ├── settings.json.snippet          # 検査フックの設定 (任意)
-├── jp-pro-writing/                # スキル本体
+├── it-pro-writing-jp/             # スキル本体
 │   ├── SKILL.md                   # 優先順位、進め方、検査の手順
 │   ├── references/
 │   │   ├── notation.md            # スペース、記号、長音、漢字とひらがな
@@ -35,11 +35,11 @@
 
 ## インストール
 
-1. `jp-pro-writing` フォルダーを `~/.claude/skills/` にコピーします。
+1. `it-pro-writing-jp` フォルダーを `~/.claude/skills/` にコピーします。
 
    ```bash
    mkdir -p ~/.claude/skills
-   cp -r jp-pro-writing ~/.claude/skills/
+   cp -r it-pro-writing-jp ~/.claude/skills/
    ```
 
 2. 普段の作業でもスキルを使わせる場合は、`CLAUDE.md.snippet` の内容を `~/.claude/CLAUDE.md` に追記します。
@@ -51,8 +51,8 @@
 ## 検査
 
 ```bash
-python jp-pro-writing/scripts/jp_lint.py README.md
-python jp-pro-writing/scripts/jp_lint.py --spec 要件定義書.md
+python it-pro-writing-jp/scripts/jp_lint.py README.md
+python it-pro-writing-jp/scripts/jp_lint.py --spec 要件定義書.md
 ```
 
 | レベル | 意味 | フックの動作 |
@@ -63,15 +63,15 @@ python jp-pro-writing/scripts/jp_lint.py --spec 要件定義書.md
 - Markdown とテキストでは、用語、表記、文の長さを検査します。コード、URL、引用は除きます。
 - JSON、YAML、HTML、Vue、TSX、JSX、`.po`、`.strings` では、`ERROR` の語だけを検査します。
 - `Edit` の後は、変更した行だけを検査します。
-- 直さない語は、プロジェクトの `.jp-pro-writing/allow.txt` に 1 行に 1つずつ書きます。
+- 直さない語は、プロジェクトの `.it-pro-writing-jp/allow.txt` に 1 行に 1つずつ書きます。
 - 文書の一部を除くには、`<!-- jp-lint-disable -->` と `<!-- jp-lint-enable -->` で囲みます。
 - 環境変数 `JP_LINT_TEXTLINT=1` を設定すると、プロジェクトにある textlint もフックから実行します。プロジェクト内のプログラムが動くため、信頼できるリポジトリだけで使ってください。
 
 ## 推敲の前後の比較
 
 ```bash
-python jp-pro-writing/scripts/jp_diff.py 対象.md             # Git の HEAD と比べる
-python jp-pro-writing/scripts/jp_diff.py 原文.md 修正後.md   # 2つのファイルを比べる
+python it-pro-writing-jp/scripts/jp_diff.py 対象.md             # Git の HEAD と比べる
+python it-pro-writing-jp/scripts/jp_diff.py 原文.md 修正後.md   # 2つのファイルを比べる
 ```
 
 数値、英字の語、否定、可能、推量、義務、許可、条件、範囲などが増減した文を一覧にします。出力は確認する候補で、誤りとは限りません。語の増減に表れない意味の変化は検出できません。
