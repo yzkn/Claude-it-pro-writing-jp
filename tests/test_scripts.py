@@ -29,6 +29,9 @@ class Lint(unittest.TestCase):
             "変更を保存しますか?", "詳細は [手順](https://example.com/漏洩) を参照してください。",
             "---\ndescription: 漏洩（テスト）\n---\n本文です。", "Python 3.14 を使います。",
             "エラーがないとは限りません。", "この欄は空でない必要があります。",
+            "例を示します。\n\n    print('漏洩')\n\n    # 改竄\n", "- 項目\n\n      漏洩\n", "[a]: ./漏洩.md\n", "[a]: <漏洩 b.md> \"題\"\n",
+            "- > 漏洩\n", "1. > 漏洩\n", "お金を下さい。", "出来事と出来高を記録する。",
+            "ユーザビリティを高める。", "フィルタリングとモニタリングを行う。", "コンテナーを使う。",
         ]:
             with self.subTest(text):
                 self.assertEqual(levels(text), set())
@@ -41,7 +44,10 @@ class Lint(unittest.TestCase):
 
     def test_ERROR(self):
         for text in ["情報漏洩が起きた。", "改竄を防ぐ。", "データを復号化する。", "レポジトリを作る。",
-                     "保存して下さい。", "利用出来ます。"]:
+                     "保存して下さい。", "利用出来ます。", "ご確認下さい。", "お待ち下さい。", "お問い合わせ下さい。", "お知らせ下さい。",
+                     "利用出来なかった。", "利用出来ず、", "利用出来れば", "利用出来て",
+                     "- 項目\n\n    漏洩の続き\n", "1. 項目\n   - 子\n\n     漏洩\n", "本文\n    漏洩\n", "[^1]: 注\n\n    漏洩\n",
+                     "- 項目\n\n  ```\n  a\n  ```\n\n    漏洩\n"]:
             with self.subTest(text):
                 self.assertIn("E", levels(text))
 
@@ -52,6 +58,7 @@ class Lint(unittest.TestCase):
             "画期的な機能です。", "保守性担保機能形骸化防止策です。", "あ" * 101 + "。", "朝に起きて、顔を洗って、服を着て、駅に行き、働く。",
             "使えないわけではない。", "削除することができます。", "削除してもよろしいですか?", "PythonでAPIを使う。",
             "設定（任意）です。", "アクセス トークンを使う。", "アクセス・トークンを使う。", "第3章です。",
+            "コンテナを使う。", "フィルタを使う。", "プロバイダを選ぶ。", "サーバレスを使う。",
         ]:
             with self.subTest(text):
                 self.assertEqual(levels(text), {"W"})
@@ -63,6 +70,10 @@ class Lint(unittest.TestCase):
     def test_検査の除外(self):
         self.assertEqual(levels("<!-- jp-lint-disable -->\n漏洩\n<!-- jp-lint-enable -->\n"), set())
         self.assertEqual(levels("<!-- jp-lint-disable -->\n漏洩\n<!-- jp-lint-enable -->\n漏洩"), {"E"})
+        self.assertEqual(levels("`<!-- jp-lint-disable -->` を使います。\n\n漏洩"), {"E"})
+        self.assertEqual(levels("```\n<!-- jp-lint-disable -->\n```\n\n漏洩"), {"E"})
+        self.assertEqual(levels("<!-- jp-lint-disable -->\n```\na\n```\n漏洩\n<!-- jp-lint-enable -->\n"), set())
+        self.assertEqual(levels("字下げは .txt ではコードではない。\n\n    漏洩", ".txt"), {"E"})
         self.assertEqual(levels("漏洩対策センターです。", allow=["漏洩対策センター"]), set())
 
     def test_行番号(self):
@@ -77,7 +88,8 @@ class Hook(unittest.TestCase):
 
     def run_hook(self, name, text, env=None, **tool_input):
         path = self.dir / name
-        path.write_bytes(text.encode("utf-8"))
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(text if isinstance(text, bytes) else text.encode("utf-8"))
         event = {"tool_input": {"file_path": str(path), **tool_input}}
         r = subprocess.run([sys.executable, str(SCRIPTS / "jp_lint.py"), "--hook"], capture_output=True,
                            input=json.dumps(event, ensure_ascii=False).encode("utf-8"), env={**os.environ, **(env or {})})
@@ -97,6 +109,28 @@ class Hook(unittest.TestCase):
         text = "情報漏洩。\r\n\r\n設定を\r\n保存します。\r\n"
         self.assertEqual(self.run_hook("a.md", text, new_string="設定を\n保存します。")[0], 0)
         self.assertEqual(self.run_hook("a.md", text, new_string="情報漏洩。")[0], 2)
+        self.assertEqual(self.run_hook("a.md", text, new_string=""), (0, "", ""))
+        self.assertEqual(self.run_hook("a.md", text)[0], 2)
+
+    def test_除外フォルダーはプロジェクトの中だけで判定する(self):
+        root = {"CLAUDE_PROJECT_DIR": str(self.dir / "build" / "app")}
+        self.assertEqual(self.run_hook("build/app/a.md", "漏洩", env=root)[0], 2)
+        self.assertEqual(self.run_hook("build/app/dist/a.md", "漏洩", env=root)[0], 0)
+        self.assertEqual(self.run_hook("build/app/node_modules/x/a.md", "漏洩", env=root)[0], 0)
+
+    def test_読み取れない入力(self):
+        code, out, err = self.run_hook("a.md", "漏洩".encode("cp932"))
+        self.assertEqual((code, err), (0, ""))
+        self.assertIn("UTF-8", json.loads(out)["hookSpecificOutput"]["additionalContext"])
+        (self.dir / "ok.md").write_text("漏洩", encoding="utf-8")
+        run = [sys.executable, str(SCRIPTS / "jp_lint.py")]
+        r = subprocess.run(run + [str(self.dir / n) for n in ("a.md", "none.md", "ok.md")], capture_output=True)
+        self.assertEqual(r.returncode, 2)
+        self.assertNotIn(b"Traceback", r.stderr)
+        self.assertIn("ERROR 1 件", r.stdout.decode("utf-8"))
+        r = subprocess.run(run + ["--hook"], input=b"", capture_output=True)
+        self.assertEqual(r.returncode, 1)
+        self.assertNotIn(b"Traceback", r.stderr)
 
     def test_許可リスト(self):
         (self.dir / ".it-pro-writing-jp").mkdir()

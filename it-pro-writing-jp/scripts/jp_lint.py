@@ -2,7 +2,7 @@
 """日本語の技術文書を検査する。手動の検査と Claude Code のフックで同じ規則を使う。
 
 使い方:
-  python jp_lint.py [--spec] ファイル...   ERROR があれば終了コード 1
+  python jp_lint.py [--spec] ファイル...   ERROR があれば終了コード 1、読み取れないファイルがあれば 2
   python jp_lint.py --hook                 PostToolUse フック。イベント JSON を標準入力から読む
 
 ERROR は文脈によらず直す表記、WARN は文脈を見て判断する候補。
@@ -24,7 +24,8 @@ from pathlib import Path
 PROSE = {".md", ".mdx", ".txt"}
 # 文の長さなどは見ず、ERROR の語だけを探す形式
 RESOURCE = {".json", ".yaml", ".yml", ".po", ".strings", ".html", ".vue", ".tsx", ".jsx"}
-SKIP_DIRS = {"node_modules", ".git", "dist", "build", "vendor"}
+SKIP_ANYWHERE = {"node_modules", ".git"}
+SKIP_IN_PROJECT = {"dist", "build", "vendor"}
 MASK = "\ufffc"
 HOOK_LIMIT = 20
 
@@ -39,14 +40,15 @@ ERRORS = [
     (r"復号化", "復号"),
     (r"レポジトリ", "リポジトリ"),
     (r"本人確かめ", "本人確認"),
-    (r"(?<=[てで])下さい", "ください"),
-    (r"出来(?=る|ます|ない|ません|た|ました)", "でき"),
+    # 「お金を下さい」のように、本来の動詞として使う場合は対象にしない
+    (r"(?:(?<=[てで])|ご[一-龥々]{2,4}|お[一-龥々][一-龥々いきしちりみびえけせめれべわらか]{0,6}[いきしちりみびえけせめれべ])下さい", "ください"),
+    (r"出来(?=[るれたてず]|ま[すせし]|な[いかくけ])", "でき"),
 ]
 TERMS = [
     (r"(?<=の)確かめ(?=[をがはの])", "確認 (動詞の「確かめる」は可)"),
     (SYSTEM + r"[をの]立ち上げ", "起動"),
     (r"セキュリティ(?:上)?の弱点", "脆弱性"),
-    (r"(?:サーバ|ユーザ|ブラウザ|フォルダ|パラメータ|コンピュータ|ヘッダ|フッタ|レイヤ|エディタ|ドライバ)(?!ー)", "語尾に「ー」を付ける"),
+    (r"(?:サーバ|ユーザ|ブラウザ|フォルダ|パラメータ|コンピュータ|ヘッダ|フッタ|レイヤ|エディタ|ドライバ|コンテナ|フィルタ|プロバイダ)(?!ー|ビリティ|リング|ライズ|ード)", "語尾に「ー」を付ける"),
     (r"メモリー|セキュリティー|プロパティー|カテゴリー|ディレクトリー", "語尾の「ー」を付けない"),
     (r"(?<=[てで])頂(?=く|き|け)", "いただ"),
     (r"マスター?[/・]スレーブ", "プライマリ/セカンダリ"),
@@ -85,14 +87,41 @@ def blank(m):
     return re.sub(r"[^\n]", MASK, m.group())
 
 
-def mask(text, prose, allow):
-    text = re.sub(r"<!-- jp-lint-disable -->.*?(?:<!-- jp-lint-enable -->|\Z)", blank, text, flags=re.S)
+def mask_indented_code(text):
+    """空行の後で 4 字以上字下げした行をコードとみなす。リストの中では項目の本文の位置から数える。"""
+    lines, stack, after_blank, in_code = text.split("\n"), [], True, False
+    for i, line in enumerate(lines):
+        if not line.strip() or line.startswith(MASK):
+            after_blank = True
+            continue
+        wide = line.expandtabs(4)
+        indent = len(wide) - len(wide.lstrip())
+        item = re.match(r"(?:[-*+]|\d+[.)])\s+|\[\^[^\]]+\]:", wide.lstrip())
+        while (after_blank or item) and stack and indent < stack[-1]:
+            stack.pop()
+        in_code = (after_blank or in_code) and indent >= (stack[-1] if stack else 0) + 4
+        if in_code:
+            lines[i] = MASK * len(line)
+        elif item:
+            stack.append(indent + (4 if item.group().startswith("[") else len(item.group())))
+        after_blank = False
+    return "\n".join(lines)
+
+
+def mask(text, suffix, allow):
+    prose = suffix in PROSE
     if prose:
         text = re.sub(r"\A---\n.*?\n---$", blank, text, flags=re.S | re.M)
         text = re.sub(r"^[ \t]*(`{3,}|~{3,})[^\n]*\n.*?(?:^[ \t]*\1[`~]*[ \t]*$|\Z)", blank, text, flags=re.S | re.M)
-        text = re.sub(r"<!--.*?-->", blank, text, flags=re.S)
+        if suffix == ".md":
+            text = mask_indented_code(text)
         text = re.sub(r"(`+)(?!`).+?(?<!`)\1(?!`)", blank, text)
-        text = re.sub(r"^[ \t]*>[^\n]*", blank, text, flags=re.M)
+    # コードの中に書いた除外コメントを指定とみなさないよう、コードを除いてから調べる
+    text = re.sub(r"<!-- jp-lint-disable -->.*?(?:<!-- jp-lint-enable -->|\Z)", blank, text, flags=re.S)
+    if prose:
+        text = re.sub(r"<!--.*?-->", blank, text, flags=re.S)
+        text = re.sub(r"^[ \t]*(?:(?:[-*+]|\d+[.)])[ \t]+)*>[^\n]*", blank, text, flags=re.M)
+        text = re.sub(r"^[ \t]*\[(?!\^)[^\]\n]+\]:[ \t]*(?:<[^>\n]*>|\S+)(?=[ \t]*(?:$|[\"'(]))", blank, text, flags=re.M)
         text = re.sub(r"(?<=\])\([^)\n]*\)", blank, text)
     text = re.sub(r"https?://[^\s)>\"'、。」]+", blank, text)
     for word in allow:
@@ -107,11 +136,20 @@ def find_up(start, name):
     return None
 
 
+def read(path):
+    try:
+        return path.read_text(encoding="utf-8-sig")
+    except UnicodeDecodeError:
+        raise OSError(f"{path} を読み取れません: 文字コードが UTF-8 ではありません") from None
+    except OSError as e:
+        raise OSError(f"{path} を読み取れません: {e.strerror or e}") from None
+
+
 def load_allow(path):
     f = find_up(path.resolve().parent, ".it-pro-writing-jp/allow.txt")
     if not f:
         return []
-    words = (line.strip() for line in f.read_text(encoding="utf-8-sig").splitlines())
+    words = (line.strip() for line in read(f).splitlines())
     return sorted((w for w in words if w and not w.startswith("#")), key=len, reverse=True)
 
 
@@ -139,7 +177,7 @@ def check_sentences(text):
 def lint(text, suffix, allow=(), spec=False):
     """(行, 桁, レベル, 該当箇所, 直し方) のリストを返す。"""
     prose = suffix in PROSE
-    text = mask(text.replace("\r\n", "\n"), prose, allow)
+    text = mask(text.replace("\r\n", "\n"), suffix, allow)
     found = []
     groups = [("E", ERRORS)]
     if prose:
@@ -165,10 +203,12 @@ def show(item):
 
 
 def edited_lines(text, tool_input):
-    """Edit で書き換えた行の集合。Write のときや特定できないときは None (全体が対象)。"""
-    new = (tool_input.get("new_string") or "").replace("\r\n", "\n")
-    if not new.strip():
+    """Edit で書き換えた行の集合。文字を削除しただけなら空。Write のときや特定できないときは None (全体が対象)。"""
+    if tool_input.get("new_string") is None:
         return None
+    new = tool_input["new_string"].replace("\r\n", "\n")
+    if not new.strip():
+        return set()
     text = text.replace("\r\n", "\n")
     lines, pos = set(), text.find(new)
     while pos >= 0:
@@ -191,16 +231,43 @@ def run_textlint(path):
     return (r.stdout + r.stderr).strip() if r.returncode else ""
 
 
+def skipped(path, event):
+    """生成物と外部のコードか。dist などは、プロジェクトより上の階層にある同名のフォルダーを無視する。"""
+    path = path.resolve()
+    if SKIP_ANYWHERE & set(path.parts):
+        return True
+    git = find_up(path.parent, ".git")
+    for root in (os.environ.get("CLAUDE_PROJECT_DIR"), event.get("cwd"), git and git.parent):
+        if root and path.is_relative_to(Path(root).resolve()):
+            return bool(SKIP_IN_PROJECT & set(path.relative_to(Path(root).resolve()).parts[:-1]))
+    return False
+
+
+def notify(message):
+    print(json.dumps({"hookSpecificOutput": {
+        "hookEventName": "PostToolUse", "additionalContext": message}}, ensure_ascii=False))
+    return 0
+
+
 def hook():
-    event = json.loads(sys.stdin.buffer.read().decode("utf-8"))
+    try:
+        event = json.loads(sys.stdin.buffer.read().decode("utf-8"))
+    except ValueError as e:
+        print(f"フックの入力を読み取れません: {e}", file=sys.stderr)
+        return 1
     tool_input = event.get("tool_input") or {}
     path = Path(tool_input.get("file_path") or "")
     suffix = path.suffix.lower()
-    if suffix not in PROSE | RESOURCE or not path.is_file() or SKIP_DIRS & set(path.parts):
+    if suffix not in PROSE | RESOURCE or not path.is_file() or skipped(path, event):
         return 0
-    text = path.read_text(encoding="utf-8-sig")
-    items = lint(text, suffix, load_allow(path))
+    try:
+        text, allow = read(path), load_allow(path)
+    except OSError as e:
+        return notify(f"日本語の検査を省略しました。{e}")
     lines = edited_lines(text, tool_input)
+    if lines is not None and not lines:
+        return 0
+    items = lint(text, suffix, allow)
     if lines is not None:
         items = [i for i in items if i[0] in lines]
     items.sort(key=lambda i: i[2])  # ERROR を先に出す
@@ -214,13 +281,9 @@ def hook():
         return 0
     body = f"日本語の検査結果: {path}\n" + "\n".join(report)
     if extra or any(i[2] == "E" for i in items):
-        print(body + "\nERROR と textlint の指摘を直す。WARN は文脈を見て判断し、正しい表記なら直さない。", file=sys.stderr)
+        print(body + "\nERROR と textlint の指摘を直す。固有名詞、引用、契約書の語は直さずに報告する。WARN は文脈を見て判断し、正しい表記なら直さない。", file=sys.stderr)
         return 2
-    print(json.dumps({"hookSpecificOutput": {
-        "hookEventName": "PostToolUse",
-        "additionalContext": body + "\nどれも候補。文脈を見て判断し、正しい表記なら直さない。",
-    }}, ensure_ascii=False))
-    return 0
+    return notify(body + "\nどれも候補。文脈を見て判断し、正しい表記なら直さない。")
 
 
 def main():
@@ -235,13 +298,22 @@ def main():
         return hook()
     if not args.files:
         p.error("ファイルを指定する")
-    errors = warns = 0
+    errors = warns = unread = 0
     for path in args.files:
-        for item in lint(path.read_text(encoding="utf-8-sig"), path.suffix.lower(), load_allow(path), args.spec):
+        try:
+            text, allow = read(path), load_allow(path)
+        except OSError as e:
+            print(e, file=sys.stderr)
+            unread += 1
+            continue
+        for item in lint(text, path.suffix.lower(), allow, args.spec):
             print(f"{path}:{show(item)}")
             errors += item[2] == "E"
             warns += item[2] == "W"
     print(f"ERROR {errors} 件 / WARN {warns} 件")
+    if unread:
+        print(f"読み取れないファイル {unread} 件", file=sys.stderr)
+        return 2
     return 1 if errors else 0
 
 
