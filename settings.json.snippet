@@ -1,0 +1,16 @@
+{
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"$HOME/.claude/skills/jp-pro-writing/scripts/jp_lint.py\" --hook",
+            "timeout": 30
+          }
+        ]
+      }
+    ]
+  }
+}
