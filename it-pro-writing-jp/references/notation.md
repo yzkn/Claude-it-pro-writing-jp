@@ -2,6 +2,8 @@
 
 [Microsoft の日本語スタイルガイド](https://aka.ms/japanese-styleguide) (Japanese Localization Style Guide) を基準にする。このスキルで決めた例外と補足には「独自」と付ける。
 
+AWS や Google Cloud を基準にする文書では、長音、丸括弧、カタカナ複合語の区切りなどが変わる。`cloud-vendors.md` の 2 節を先に見る。
+
 <!-- jp-lint-disable -->
 
 ## 1. スペース

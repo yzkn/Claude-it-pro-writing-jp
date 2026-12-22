@@ -63,11 +63,91 @@ class Lint(unittest.TestCase):
             with self.subTest(text):
                 self.assertEqual(levels(text), {"W"})
 
+    def test_Claude語(self):
+        for text in [
+            "おっしゃるとおりです。", "参考になれば幸いです。", "ここで大事なのは、順序です。",
+            "エラーが静かに失敗する。", "開かれた問いである。", "この機能は一括削除を可能にします。",
+            "ログが真実を語る。", "設計の羅針盤です。", "一概には言えませんが、速いです。",
+            "速さ — それが利点です。", "完了しました ✅", "A／B を選ぶ。", "その主張に他なりません。",
+            "- **速度**: 速い\n- **容量**: 大きい\n- **価格**: 安い\n",
+            "速度が上がる。また、容量が増える。さらに、価格が下がる。",
+        ]:
+            with self.subTest(text):
+                self.assertEqual(levels(text), {"W"})
+
+    def test_直訳しやすい語(self):
+        for text in [
+            "版管理を始める。", "別窓で開く。", "コミットの戻しを行う。", "作業の枝を切る。", "DB の表を結合する。",
+            "コードの保管庫を作る。", "ファイルの置き場を決める。", "索引を張る。", "書庫を読み込む。", "道具を入れる。",
+            "台本を実行する。", "一時ファイルを掃除する。", "ファイアウォールの規則を足す。", "型検査を通す。",
+            "利用場面を挙げる。", "偽のサーバーを使う。", "API の窓口を作る。", "札を付ける。", "秘密値を渡す。",
+            "API 鍵を発行する。", "主鍵を張る。", "埋め込みモデルを使う。", "埋め込みシステムを作る。",
+            "私有リポジトリに置く。", "コードを組み立てる。", "組立手順です。",
+            "Docker の画像を取得する。", "デプロイを打つ。", "本番環境に配置する。", "main の木に戻る。",
+            "作業木を作る。", "if の枝を通る。", "コンテキスト窓が埋まる。", "登録表に載せる。",
+        ]:
+            with self.subTest(text):
+                self.assertEqual(levels(text), {"W"})
+
+    def test_直訳しやすい語の正しい使い方は指摘しない(self):
+        for text in [
+            "第 2 版を刊行した。", "日本語版を使う。", "窓口に問い合わせる。", "設定を元に戻します。",
+            "変更を切り戻しする。", "申請を差し戻しにする。", "枝刈りで探索を減らす。", "次の表に示す。",
+            "命名規則に従う。", "秘密鍵を保管する。", "公開鍵を登録する。", "名札を付ける。", "成果物を検査する。",
+            "動画を埋め込みます。", "私有地に入らない。", "家具を組み立てる。", "巻末の索引を見る。",
+            "行と列を入れ替える。", "そういう場面がある。", "偽サイトに注意する。",
+            "画像を圧縮する。", "ボタンを右に配置する。", "木構造で表す。", "プルリクエストを提出する。",
+        ]:
+            with self.subTest(text):
+                self.assertEqual(levels(text), set())
+
+    def test_基準ごとの表記(self):
+        cases = {
+            # 文: (microsoft, aws, gcp) で WARN が出るか
+            "コンテナを起動する。": (True, False, False),
+            "コンテナーを起動する。": (False, True, True),
+            "パラメータを渡す。": (True, False, False),
+            "クラスターを作る。": (False, False, True),
+            "インターフェースを使う。": (False, True, False),
+            "インターフェイスを使う。": (False, False, True),
+            "既定値を使う。": (False, True, True),
+            "サーバを起動する。": (True, True, True),
+            "サービス アカウントを作る。": (True, True, False),
+            "サイズ（GiB）を指定する。": (True, True, False),
+        }
+        for text, expected in cases.items():
+            for base, warn in zip(jp_lint.BASES, expected):
+                with self.subTest(text=text, base=base):
+                    self.assertEqual(levels(text, base=base), {"W"} if warn else set())
+
+    def test_基準はプロジェクトのファイルから読む(self):
+        with tempfile.TemporaryDirectory() as d:
+            doc = Path(d) / "a.md"
+            doc.write_text("x", encoding="utf-8")
+            self.assertEqual(jp_lint.load_base(doc), "microsoft")
+            (Path(d) / ".it-pro-writing-jp").mkdir()
+            (Path(d) / ".it-pro-writing-jp" / "base.txt").write_text("# 基準\naws\n", encoding="utf-8")
+            self.assertEqual(jp_lint.load_base(doc), "aws")
+            (Path(d) / ".it-pro-writing-jp" / "base.txt").write_text("azure\n", encoding="utf-8")
+            self.assertEqual(jp_lint.load_base(doc), "microsoft")
+
+    def test_Claude語に似た正しい文は指摘しない(self):
+        for text in [
+            "データが壊れた場合は、復元します。", "利用可能にします。", "なお、設定は保存されます。",
+            "- **注意**: 元に戻せません。\n- 次に進みます。\n",
+            "- **速度**: 速い\n- **容量**: 大きい\n",
+            "速度が上がる。また、容量が増える。\n\nさらに、価格が下がる。",
+            "```text\n├── a\n──── b\n```\n", "オン/オフを切り替えます。",
+            "Fast — and small. ✅\n", "- **Speed**: fast\n- **Size**: small\n- **Cost**: low\n",
+        ]:
+            with self.subTest(text):
+                self.assertEqual(levels(text), set())
+
     def test_仕様書の曖昧語は指定時だけ(self):
         self.assertEqual(levels("適宜、再起動すること。"), set())
         self.assertEqual(levels("適宜、再起動すること。", spec=True), {"W"})
 
-    def test_検査の除外(self):
+    def test_チェックの除外(self):
         self.assertEqual(levels("<!-- jp-lint-disable -->\n漏洩\n<!-- jp-lint-enable -->\n"), set())
         self.assertEqual(levels("<!-- jp-lint-disable -->\n漏洩\n<!-- jp-lint-enable -->\n漏洩"), {"E"})
         self.assertEqual(levels("`<!-- jp-lint-disable -->` を使います。\n\n漏洩"), {"E"})
